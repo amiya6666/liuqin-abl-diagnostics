@@ -8,7 +8,7 @@ Early AArch64 EL1 handoff diagnostics for SM8475. **Offline research only.** The
 
 ## ELF 专项检查
 
-[wide-elf 判读与离线复现](docs/elf.md) 对 4 MiB 内的魔数逐项做结构检查，再与本地固件生成的指纹库比较。旧版 wide-fdscan 实机五轮累计命中 55 次 ELF 魔数，未测得页变化。平均每轮 11 次，未记录位置。尚未用 ELF 专项版检查实机，不能将模拟样本当作实机固件清单。候选区继续保留。
+[wide-elf](docs/elf.md) 实机曾观察到三处通过基本段检查的 AArch64 ET_DYN，旧固件参考库未命中。[wide-buildid 判读与复现](docs/buildid.md) 增加动态段检查和本地 MIUI 共享库 Build ID 比对。新版仅做过离线模拟。旧照片没有 ID，尚不能判断上次 Android 运行是否留下这些页面。候选区继续保留。
 
 ## 可选的 FD 只读采样版
 
