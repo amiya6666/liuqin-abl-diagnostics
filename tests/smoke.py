@@ -1,4 +1,5 @@
 """Standalone QEMU smoke test. No firmware, physical device or disk backend."""
+import argparse
 import json
 from pathlib import Path
 import re
@@ -10,10 +11,20 @@ from fdt import encode, pack
 def region(base, size):
     return struct.pack('>QQ', base, size)
 
-def fixture():
+# Internal return code, nominal seconds, expect visible framebuffer writes.
+CASES = {
+    'rows256': (0, 24, True),
+    'last-conflict': (21, 24, True),
+    'overflow': (30, 20, False),
+    'unsafe-child': (48, 33, False),
+    'bad-stride': (24, 16, False),
+    'metadata': (22, 24, True),
+}
+
+def fixture(case):
     cells = {'#address-cells': pack(2), '#size-cells': pack(2)}
     splash = region(0xb8000000, 0x2b00000)
-    return encode({
+    tree = {
         '/': {**cells, 'model': b'Xiaomi Pad 6 Pro\0',
               'compatible': b'xiaomi,liuqin\0qcom,sm8475\0'},
         '/memory@a0000000': {'device_type': b'memory\0', 'reg': region(0xa0000000, 0x60000000)},
@@ -25,14 +36,28 @@ def fixture():
         '/reserved-memory': {**cells, 'ranges': b''},
         '/reserved-memory/splash_region@b8000000': {'reg': splash},
         '/reserved-memory/test': {'reg': b''.join(region(0xc0000000+i*8192,4096) for i in range(253))}
-    })
+    }
+    if case == 'last-conflict':
+        # The parser adds initrd last, after 255 memory/reservation records.
+        tree['/chosen']['linux,initrd-start'] = pack(0, 0xffc00000)
+        tree['/chosen']['linux,initrd-end'] = pack(0, 0xffc01000)
+    elif case == 'overflow':
+        tree['/reserved-memory/test']['reg'] += region(0xc1000000, 4096)
+    elif case == 'unsafe-child':
+        tree['/memory@a0000000/extra'] = {'reg': region(0xc2000000, 4096)}
+    elif case == 'bad-stride':
+        tree['/chosen/framebuffer@b8000000']['stride'] = pack(7196)
+    elif case == 'metadata':
+        tree['/memory@a0000000/ebuff'] = {'ddr_device_type': pack(1)}
+    return encode(tree)
 
-def test():
+def test(case):
+    code, delay, draw = CASES[case]
     if not __debug__:
         raise RuntimeError('Run without -O')
     seed = bytes(range(256))*16384
     Path('build/seed').write_bytes(seed)
-    Path('build/test.dtb').write_bytes(fixture())
+    Path('build/test.dtb').write_bytes(fixture(case))
     cmd = ['qemu-system-aarch64', '-M', 'virt,gic-version=3,virtualization=on',
            '-cpu', 'cortex-a76', '-m', '3072', '-nic', 'none', '-nodefaults',
            '-display', 'none', '-no-reboot', '-no-shutdown', '-qmp', 'stdio', '-S']
@@ -66,15 +91,19 @@ def test():
         elapsed = time.monotonic()-start
         regs = q('human-monitor-command', **{'command-line':'info registers'})
         status = int(re.search(r'X22=([0-9a-f]+)', regs, re.I)[1],16)
-        print(f'{elapsed:.3f}s X22={status}')
-        assert status == 0 and 23.9 <= elapsed < 28
+        print(f'{case}: {elapsed:.3f}s X22={status}', flush=True)
+        assert status == code and delay - 0.1 <= elapsed < delay + 4
         assert any(e.get('data',{}).get('reason')=='guest-reset' for e in events), events
         assert snap(0xffc00000,len(seed)) == seed
-        assert any(snap(0xb8000000,7200*2880))
-        print('PASS: 256 rows, framebuffer written, FD unchanged, guest reset')
+        assert any(snap(0xb8000000,7200*2880)) == draw
+        print(f'PASS: framebuffer changed={draw}, FD unchanged, guest reset', flush=True)
     finally:
         p.kill()
         p.wait()
 
 if __name__ == '__main__':
-    test()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('case', nargs='?', default='rows256', choices=[*CASES, 'all'])
+    choice = parser.parse_args().case
+    for case in CASES if choice == 'all' else [choice]:
+        test(case)
