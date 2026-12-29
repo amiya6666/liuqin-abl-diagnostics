@@ -37,30 +37,35 @@ python -B tests/smoke.py
 
 测试使用 QEMU virt、3 GiB 虚拟 RAM、合成设备树和独立 EL2 → EL1 跳板，不连接平板。检查 256 条记录下的返回码、约 24 秒的复位、显存非零、无块设备以及候选 4 MiB 前后内容相同。此测试无法证明物理屏幕点亮，也不能排除临时写入后又恢复。
 
-运行 `python -B tests/smoke.py all` 可依次验证下表六个场景，约需两分半钟。把 `all` 换成第一列的名称可单独运行。默认只运行第一项。每项使用独立的 QEMU 进程，测试共用 build 目录，请按顺序运行。
+运行 `python -B tests/smoke.py all` 可依次验证下表九个场景，约需四分钟。把 `all` 换成第一列的名称可单独运行。默认只运行第一项。每项使用独立的 QEMU 进程，测试共用 build 目录，请按顺序运行。
 
-|合成样本|输入变化|预期 X22|等待秒数|显存末态|
-|---|---|---:|---:|---|
-|rows256|256 条，RAM 覆盖候选区|0|24|非零|
-|last-conflict|最后登记的第 256 条 initrd 与候选区前 4 KiB 重叠|21|24|非零|
-|overflow|initrd 成为第 257 条|30|20|全零|
-|unsafe-child|memory 子节点含 reg|48|33|全零|
-|bad-stride|显存步长由 7200 改为 7196|24|16|全零|
-|metadata|模拟 ebuff 子节点仅含已识别的元数据|22|24|非零|
+|合成样本|输入变化|预期 X22|等待秒数|显存末态|QEMU 实测秒数|
+|---|---|---:|---:|---|---:|
+|rows256|256 条，RAM 覆盖候选区|0|24|非零|24.054|
+|last-conflict|最后登记的第 256 条 initrd 与候选区前 4 KiB 重叠|21|26|非零|26.038|
+|overflow|initrd 成为第 257 条|30|20|全零|20.033|
+|unsafe-child|memory 子节点含 reg|48|33|全零|33.053|
+|bad-stride|显存步长由 7200 改为 7196|24|16|全零|16.014|
+|metadata|模拟 ebuff 子节点仅含已识别的元数据|22|28|非零|28.022|
+|unterminated|节点名未终止|41|37|全零|37.020|
+|root-name|根节点名非空|43|38|全零|38.035|
+|exception|只在模拟副本中将调用解析器的指令替换成 BRK|未返回，初值 0|0|全零|0.001|
 
-X22 是在模拟器里读取的内部状态码。实机仅靠计时不能区分上表的三个 24 秒结果。模拟的 ebuff 名称和属性不代表实机观测。显存检查只覆盖 1800 × 2880 × 4 字节的画面区域，未校验文字内容。
+本次计时使用从 wide-timing.img 解压的载荷，异常用例单独注入断点。九项均收到 guest-reset，候选 4 MiB 前后逐字节相同。异常跟踪确认从 EL1 进入同步异常向量后调用 PSCI。
 
-[历史离线测试摘要](docs/offline.json) 另记录了 28 个样本及 13 种计时。unchanged 指候选区内容前后一致，status 是内部返回码，expected_delay 和 seconds 的单位为秒。独立测试与历史样本存在重叠，历史矩阵中依赖私有固件的测试未随附。
+X22 是在模拟器里读取的内部状态码。本版将绘图结果分为 24 秒 COVERED、26 秒 CONFLICT、28 秒 UNKNOWN。仅适用于完整走完倒计时的路径。未通过绘图检查的分支有独立计时，例如含未知地址描述的子节点仍对应 33 秒。详见[完整计时表](docs/timing.md)。模拟的 ebuff 名称和属性不代表实机观测。显存检查只覆盖 1800 × 2880 × 4 字节的画面区域，未校验文字内容。
+
+[历史离线测试摘要](docs/offline.json) 属于上一版 wide-pages.img，不能用于新版计时判读。它记录了 28 个样本及 13 种计时。unchanged 指候选区内容前后一致，status 是内部返回码，expected_delay 和 seconds 的单位为秒。独立测试与历史样本存在重叠，历史矩阵中依赖私有固件的测试未随附。
 
 ### 可选的离线封装
 
-仅当本地已有匹配的 board.dtb 时运行 `python pack.py /path/to/board.dtb`。脚本校验输入 SHA-256，生成 Android v2 格式的 build/wide-pages.img，不下发到设备。DTB 和生成镜像均不分发。不同工具链可能导致哈希变化。
+仅当本地已有匹配的 board.dtb 时运行 `python pack.py /path/to/board.dtb`。脚本校验输入 SHA-256，生成 Android v2 格式的 build/wide-timing.img，不下发到设备。DTB 和生成镜像均不分发。不同工具链可能导致哈希变化。
 
 |文件|参考 SHA-256|
 |---|---|
 |board.dtb|`12f6780ab88d91b6f9b5deff95bd1c6bb1a61dbc8538a633d68be96cc14b5d73`|
-|gate.bin|`49abbfa2c0f5a2f95eedd0340ee233e858cdb967b55cffbec6e8d30b84a8fa0f`|
-|wide-pages.img|`f657b03aabc630b3b44435468d5db054376a81687f5531bc38334fdbb0b43798`|
+|gate.bin|`bb3abd6b75f1115eef6c42d358143eb8b4fb8e76ccde71c1643b1778956f07be`|
+|wide-timing.img|`9e4da84312531b5cd8a929dca41a659aad83cf64190f3444ee50059835d76f1d`|
 
 后续最有价值的证据是同版本固件交接时的脱敏区间表、memory 子节点属性名与显存参数。请勿提交序列号、令牌、原始设备树、固件或分区备份。
 

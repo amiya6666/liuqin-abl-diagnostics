@@ -123,10 +123,12 @@ static I show(Report *p,U addr,I len,U pc,I model){
  for(I i=0;i<view.fixed;i++)drawrow(8+i,&p->table[view.pinned[i]],i%2?TEAL:WARN);
  I current=CAPACITY;
  U t=ticks();
- for(I i=0;i<SECONDS;i++){
-  I page=i*view.pages/SECONDS;
+ // Keep the original six-page cadence. Hold the final page for the extra time.
+ I duration=SECONDS+(result==21?2:result==22?4:0);
+ for(I i=0;i<duration;i++){
+  I page=i<SECONDS?i*view.pages/SECONDS:view.pages-1;
   if(page!=current){drawpage(p,&view,page);current=page;}
-  char msg[3]={'0'+(SECONDS-i)/10,'0'+(SECONDS-i)%10,0};
+  char msg[3]={'0'+(duration-i)/10,'0'+(duration-i)%10,0};
   rect(90,88+57*46,65,36,BG);
   text(0,57,msg,TEAL);text(3,57,"SEC TO RESET     NO FD COPY",TEAL);
   __asm__ volatile("dsb sy":::"memory");

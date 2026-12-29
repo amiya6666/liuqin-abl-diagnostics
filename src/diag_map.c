@@ -11,7 +11,7 @@ static int eq(const B*p,const char*s){while(*s && *p==*s){p++;s++;}return !*s &&
 static int overlap(U a,U n){return !n||a+n<a||(a<HI && a+n>LO);}
 #include "diag_view.h"
 enum {OTHER,ROOT,MEM,RSV,CHOSEN,REGION,DISPLAY,MEMDESC};
-// Structure errors 40..51 use 25..36 seconds. Keep legacy 9 for END_NODE underflow.
+// Structure errors 40..51 use 25..36 seconds except 26/28 moved to 37/38. Keep legacy 9 for END_NODE underflow.
 enum { TOO_DEEP=40, UNTERMINATED, BAD_PAD, ROOT_NAME, SECOND_ROOT,
        DUP_RSV, DUP_CHOSEN, REGION_CHILD, UNSAFE_DESC, OUTSIDE_PROP,
        OUTSIDE_TOKEN, LATE_ROOT_PROP };
@@ -186,7 +186,11 @@ I timed_check(const B*b,U addr,U pc){
  else if(rc==28)delay=22;
  else if(rc==29)delay=23;
  else if(rc==30)delay=20;
- if(rc>=TOO_DEEP&&rc<=LATE_ROOT_PROP)delay=25+(rc-TOO_DEEP);
+ if(rc>=TOO_DEEP&&rc<=LATE_ROOT_PROP){
+  delay=25+(rc-TOO_DEEP);
+  if(rc==UNTERMINATED)delay=37;
+  if(rc==ROOT_NAME)delay=38;
+ }
  else if(delay>=SECONDS)return rc;
  U hz;__asm__ volatile("mrs %0,cntfrq_el0":"=r"(hz));
  if(hz<1000||hz>1000000000)return 25;

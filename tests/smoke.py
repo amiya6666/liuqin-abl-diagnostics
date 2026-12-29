@@ -14,11 +14,14 @@ def region(base, size):
 # Internal return code, nominal seconds, expect visible framebuffer writes.
 CASES = {
     'rows256': (0, 24, True),
-    'last-conflict': (21, 24, True),
+    'last-conflict': (21, 26, True),
     'overflow': (30, 20, False),
     'unsafe-child': (48, 33, False),
     'bad-stride': (24, 16, False),
-    'metadata': (22, 24, True),
+    'metadata': (22, 28, True),
+    'unterminated': (41, 37, False),
+    'root-name': (43, 38, False),
+    'exception': (0, 0, False),
 }
 
 def fixture(case):
@@ -49,7 +52,14 @@ def fixture(case):
         tree['/chosen/framebuffer@b8000000']['stride'] = pack(7196)
     elif case == 'metadata':
         tree['/memory@a0000000/ebuff'] = {'ddr_device_type': pack(1)}
-    return encode(tree)
+    blob = bytearray(encode(tree))
+    if case == 'unterminated':
+        # First BEGIN_NODE at 56, with only four non-NUL name bytes remaining.
+        blob[36:40] = pack(8)
+        blob[60:64] = b'XXXX'
+    elif case == 'root-name':
+        blob[60] = ord('X')
+    return blob
 
 def test(case):
     code, delay, draw = CASES[case]
@@ -58,10 +68,20 @@ def test(case):
     seed = bytes(range(256))*16384
     Path('build/seed').write_bytes(seed)
     Path('build/test.dtb').write_bytes(fixture(case))
+    gate = 'gate.bin'
+    if case == 'exception':
+        # Inject BRK only into an isolated copy, at the first BL after VBAR setup.
+        data = bytearray(Path('build/gate.bin').read_bytes())
+        calls = [i for i in range(64, 2048, 4)
+                 if struct.unpack_from('<I', data, i)[0] >> 26 == 0b100101]
+        assert len(calls) == 1
+        struct.pack_into('<I', data, calls[0], 0xd4200000)
+        gate = 'fault.bin'
+        Path('build/fault.bin').write_bytes(data)
     cmd = ['qemu-system-aarch64', '-M', 'virt,gic-version=3,virtualization=on',
            '-cpu', 'cortex-a76', '-m', '3072', '-nic', 'none', '-nodefaults',
            '-display', 'none', '-no-reboot', '-no-shutdown', '-qmp', 'stdio', '-S']
-    for file, addr in [('seed','0xffc00000'), ('gate.bin','0xa8000000'),
+    for file, addr in [('seed','0xffc00000'), (gate,'0xa8000000'),
                        ('test.dtb','0xb7dfd000'), ('el1.bin','0x41000000,cpu-num=0')]:
         cmd += ['-device', f'loader,file={file},addr={addr},force-raw=on']
     p = subprocess.Popen(cmd, cwd='build', stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -86,13 +106,13 @@ def test(case):
         start = time.monotonic()
         q('cont')
         while q('query-status')['running']:
-            assert time.monotonic()-start < 40, 'timeout'
+            assert time.monotonic()-start < delay + 5, 'timeout'
             time.sleep(.05)
         elapsed = time.monotonic()-start
         regs = q('human-monitor-command', **{'command-line':'info registers'})
         status = int(re.search(r'X22=([0-9a-f]+)', regs, re.I)[1],16)
         print(f'{case}: {elapsed:.3f}s X22={status}', flush=True)
-        assert status == code and delay - 0.1 <= elapsed < delay + 4
+        assert status == code and abs(elapsed-delay) <= 0.30
         assert any(e.get('data',{}).get('reason')=='guest-reset' for e in events), events
         assert snap(0xffc00000,len(seed)) == seed
         assert any(snap(0xb8000000,7200*2880)) == draw
