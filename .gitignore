@@ -1,0 +1,16 @@
+*
+!/.gitignore
+!/README.md
+!/build.py
+!/pack.py
+!/src/
+!/src/*.c
+!/src/*.h
+!/src/*.S
+!/src/*.ld
+!/tests/
+!/tests/*.py
+!/tests/*.S
+!/docs/
+!/docs/*.md
+!/docs/offline.json

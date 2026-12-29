@@ -1,0 +1,54 @@
+# Xiaomi Pad 6 Pro · liuqin ABL diagnostics
+
+Early AArch64 EL1 handoff diagnostics for SM8475. **Offline research only.** The latest payload has only been tested in simulation. No firmware, device dumps or flash tools are included.
+
+研究 MIUI 14.0.6.0 TMYCNXM 的 Android Bootloader 交接。这个程序检查入口条件和设备树，在条件允许时把内存区间画到已有显存，并按检查结果延时请求重启。它无法启动 Windows，也不包含完整 UEFI。
+
+**尚未确认实机能否使用 [0xFFC00000, 0x100000000) 这 4 MiB。** 请勿据此放置固件或清栈。COVERED 只代表设备树报告的 RAM 覆盖了候选范围，不能排除未声明的固件占用。UNKNOWN 表示信息不足，CONFLICT 表示发现冲突。
+
+## 先前的实机观测
+
+以下为同一台设备不同历史构建的计时推断。零等待基线约 9.928 秒。不同版本的分支含义会变，不能跨版本套用计时表。
+
+|历史构建|扣除基线后的秒数|当时能推断到哪一步|
+|---|---:|---|
+|wide / wide-reverse|10.007 / 20.005|正反计时与执行到 EL1 分支一致|
+|wide-compat-model|26.988|与原厂 model 和 compatible 精确匹配分支一致|
+|wide-layout|9.018|进入旧版结构错误分支|
+|wide-nodes|33.007|进一步定位到 memory 下出现子节点|
+|wide-mem|19.944|与旧版 48 条区域上限耗尽一致，未取得可读画面|
+
+原厂匹配组合为 `Liuqin based on Qualcomm Technologies, Inc SM8475` 和按顺序排列的 `qcom,cape-mtp`、`qcom,cape`、`qcom,mtp`。原厂 ABL 静态分析提示可能添加 ebuff 子节点，尚无实机读出结果证明节点名或内容。计时也无法确认实际入口地址、显存参数或完整保留表。
+
+## 当前源码和边界
+
+- [入口与异常向量](src/diag_entry.S) 检查 EL1、MMU、缓存、寄存器和入口地址，安装异常向量后可经 PSCI SYSTEM_RESET 请求复位。计时依赖程序继续运行。若未到入口、死循环或复位调用失败，无法保证退出。
+- [设备树解析](src/diag_map.c) 最多记录 256 条。只有符合预期的 memory 子树元数据才能继续，未知描述会阻止绘图。[显示逻辑](src/diag_view.h) 优先列出候选 FD 和显存附近的六条记录，其余按地址分页。见[计时表和读屏说明](docs/timing.md)。
+- 程序使用自身 RAM 和栈，通过检查后会写显存。没有 UFS 驱动、分区操作、持久变量存储或直接 PMIC 操作。无法保证外部固件的复位行为或错误内存映射下的安全性。
+
+## 本地复现
+
+需要 Python 3.11+、带 AArch64 后端的 Clang、LLD 和 qemu-system-aarch64，均加入 PATH。在仓库根目录运行，构建输出在 build 目录。复核环境为 Python 3.15.2、Clang 23.1.6 和 QEMU 10.2.0。
+
+```sh
+python build.py
+python -B tests/smoke.py
+```
+
+测试使用 QEMU virt、3 GiB 虚拟 RAM、合成设备树和独立 EL2 → EL1 跳板，不连接平板。检查 256 条记录下的返回码、约 24 秒的复位、显存非零、无块设备以及候选 4 MiB 前后内容相同。此测试无法证明物理屏幕点亮，也不能排除临时写入后又恢复。
+
+[历史离线测试摘要](docs/offline.json) 记录了 28 个样本及 13 种计时。unchanged 指候选区内容前后一致，status 是内部返回码，expected_delay 和 seconds 的单位为秒。仓库内独立测试仅复现 256 条正常路径，历史矩阵中依赖私有固件的测试未随附。
+
+### 可选的离线封装
+
+仅当本地已有匹配的 board.dtb 时运行 `python pack.py /path/to/board.dtb`。脚本校验输入 SHA-256，生成 Android v2 格式的 build/wide-pages.img，不下发到设备。DTB 和生成镜像均不分发。不同工具链可能导致哈希变化。
+
+|文件|参考 SHA-256|
+|---|---|
+|board.dtb|`12f6780ab88d91b6f9b5deff95bd1c6bb1a61dbc8538a633d68be96cc14b5d73`|
+|gate.bin|`49abbfa2c0f5a2f95eedd0340ee233e858cdb967b55cffbec6e8d30b84a8fa0f`|
+|wide-pages.img|`f657b03aabc630b3b44435468d5db054376a81687f5531bc38334fdbb0b43798`|
+
+后续最有价值的证据是同版本固件交接时的脱敏区间表、memory 子节点属性名与显存参数。请勿提交序列号、令牌、原始设备树、固件或分区备份。
+
+相关平台差异见 [Project Aloha #480](https://github.com/Project-Aloha/mu_aloha_platforms/issues/480) 与 [#481](https://github.com/Project-Aloha/mu_aloha_platforms/pull/481)。本项目独立于 Project Aloha。
