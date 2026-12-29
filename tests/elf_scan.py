@@ -48,7 +48,7 @@ def sample():
     return seed
 
 
-def check(frame, expected):
+def glyph_reader(frame):
     font = (ROOT/'src/fb_text.h').read_text().split('font[][5]={')[1].split('};')[0]
     codes = [tuple(map(int,s.split(','))) for s in re.findall(r'\{([0-9,]+)\}',font)]
     def glyph(col,row):
@@ -59,6 +59,11 @@ def check(frame, expected):
         return '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ- '[codes.index(g)]
     def number(col,row,n=4):
         return int(''.join(glyph(col+i,row) for i in range(n)),16)
+    return glyph,number
+
+
+def check(frame, expected):
+    glyph,number = glyph_reader(frame)
     assert [number(12,r,8) for r in (4,5,6)] == [len(expected)]*3
     for r,(state,level,ident,count) in enumerate(expected,9):
         got = (glyph(9,r),number(34,r),number(40,r),number(46,r))
