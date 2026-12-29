@@ -14,3 +14,6 @@
 !/docs/
 !/docs/*.md
 !/docs/offline.json
+!/uefi/
+!/uefi/*.py
+!/uefi/*.c

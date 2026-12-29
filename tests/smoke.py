@@ -18,6 +18,11 @@ CASES = {
     'overflow': (30, 20, False),
     'unsafe-child': (48, 33, False),
     'bad-stride': (24, 16, False),
+    'empty': (22, 28, True),
+    'opaque': (48, 33, False),
+    'reg-hit': (53, 40, False),
+    'reg-other': (52, 39, False),
+    'reg-bad': (48, 33, False),
     'metadata': (22, 28, True),
     'unterminated': (41, 37, False),
     'root-name': (43, 38, False),
@@ -52,6 +57,15 @@ def fixture(case):
         tree['/chosen/framebuffer@b8000000']['stride'] = pack(7196)
     elif case == 'metadata':
         tree['/memory@a0000000/ebuff'] = {'ddr_device_type': pack(1)}
+    eb = '/memory@a0000000/ebuff'
+    if case == 'empty':
+        tree[eb] = {}
+    elif case == 'opaque':
+        tree[eb] = {'unknown-key': pack(1)}
+    elif case.startswith('reg-'):
+        addr = {'reg-hit': 0xffc00000, 'reg-other': 0xffbff000,
+                'reg-bad': 2**64-1}[case]
+        tree[eb] = {'reg': region(addr, 4096)}
     blob = bytearray(encode(tree))
     if case == 'unterminated':
         # First BEGIN_NODE at 56, with only four non-NUL name bytes remaining.
@@ -115,7 +129,12 @@ def test(case):
         assert status == code and abs(elapsed-delay) <= 0.30
         assert any(e.get('data',{}).get('reason')=='guest-reset' for e in events), events
         assert snap(0xffc00000,len(seed)) == seed
-        assert any(snap(0xb8000000,7200*2880)) == draw
+        frame = snap(0xb8000000,7200*2880)
+        assert any(frame) == draw
+        if case in ('empty', 'metadata'):
+            # The first property line must be blank for an empty node.
+            offset = (88+46*46)*7200
+            assert (bytes.fromhex('f9eee5ff') in frame[offset:offset+35*7200]) == (case == 'metadata')
         print(f'PASS: framebuffer changed={draw}, FD unchanged, guest reset', flush=True)
     finally:
         p.kill()

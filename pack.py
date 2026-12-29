@@ -51,7 +51,7 @@ def main():
     if len(image) != 18382848:
         raise SystemExit('Unexpected image size')
     print('SHA256', hashlib.sha256(image).hexdigest())
-    Path('build/wide-timing.img').write_bytes(image)
+    Path('build/wide-ebuff.img').write_bytes(image)
 
 if __name__ == '__main__':
     main()

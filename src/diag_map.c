@@ -15,10 +15,24 @@ enum {OTHER,ROOT,MEM,RSV,CHOSEN,REGION,DISPLAY,MEMDESC};
 enum { TOO_DEEP=40, UNTERMINATED, BAD_PAD, ROOT_NAME, SECOND_ROOT,
        DUP_RSV, DUP_CHOSEN, REGION_CHILD, UNSAFE_DESC, OUTSIDE_PROP,
        OUTSIDE_TOKEN, LATE_ROOT_PROP };
+// Only record names and lengths. Never follow a phandle or an address.
+static I metadata_index(const B*k){
+ if(eq(k,"compatible"))return 0;
+ if(eq(k,"label"))return 1;
+ if(eq(k,"name"))return 2;
+ if(eq(k,"status"))return 3;
+ if(eq(k,"device_type"))return 4;
+ if(eq(k,"phandle"))return 5;
+ if(eq(k,"linux,phandle"))return 6;
+ if(eq(k,"ddr_device_type"))return 7;
+ if(eq(k,"ddr_manufacturer_id"))return 8;
+ return 9;
+}
 static I check(const B*b,U addr,U pc){
  Report report;report.count=report.splash=report.conflict=report.hit=report.unknown=0;
  report.children=0;report.childName[0]=0;
- I unsafe=0,childSeen[32];
+ report.ebuff=report.props=report.seen=0;
+ I unsafe=0,childSeen[32],ebDepth=0,regHint=0;
  int splash=0;
  if(addr<0xa9000000ULL || addr>0xb8000000ULL-40 || (addr&7))return 1;
  I n=word(b+4);
@@ -54,6 +68,9 @@ static I check(const B*b,U addr,U pc){
    if(!(flags&1536))report.unknown=1;
    // Complete the display checks even if drawing is inhibited.
    if(unsafe)return UNSAFE_DESC;
+   // A memory node is not necessarily an address-translating bus.
+   // These are hints for a hypothetical 2+2 encoding, never permissions.
+   if(regHint)return regHint;
    return show(&report,addr,n,pc,model);
   }
   if(op==1){
@@ -81,6 +98,10 @@ static I check(const B*b,U addr,U pc){
     if(!*name)return 12;
     kind=MEMDESC;
     report.unknown=1;
+    if(path[depth-1]==MEM&&eq(name,"ebuff")){
+     if(report.ebuff)unsafe=1;
+     report.ebuff=1;ebDepth=depth+1;
+    }else if(ebDepth)unsafe=1;
     if(!report.children){
      I i=0;
      for(;i<30&&name[i];i++){
@@ -101,6 +122,7 @@ static I check(const B*b,U addr,U pc){
   if(op==2){
    if(kind==REGION && reg!=1)return splash?27:10;
    if(kind==MEM && reg!=3)return 11;
+   if(depth==ebDepth)ebDepth=0;
    depth--;continue;
   }
   if(op!=3||end-a<8)return 12;
@@ -116,11 +138,20 @@ static I check(const B*b,U addr,U pc){
   if(kind==MEMDESC){
    // Do not merge descendant properties into RAM ranges or parent state.
    if(!j)return 12;
-   if(eq(k,"compatible")||eq(k,"label")||eq(k,"name")||eq(k,"status")||eq(k,"device_type")){
-    if(!len||v[len-1])unsafe=1;
-   }else if(eq(k,"phandle")||eq(k,"linux,phandle")||eq(k,"ddr_device_type")||eq(k,"ddr_manufacturer_id")){
-    if(len!=4)unsafe=1;
-   }else unsafe=1;
+   I idx=metadata_index(k);
+   if(ebDepth==depth&&eq(k,"reg")){
+    if(regHint||!len||len%16||len>16*256){unsafe=1;continue;}
+    regHint=52;
+    for(I pos=0;pos<len;pos+=16){
+     U x=wide(v+pos),z=wide(v+pos+8);
+     if(!z||x+z<x){unsafe=1;break;}
+     if(overlap(x,z))regHint=53;
+    }
+   }else if(idx>=9||(idx<5?(!len||v[len-1]):len!=4))unsafe=1;
+   else if(ebDepth==depth){
+    if(report.seen&(1U<<idx))unsafe=1;
+    report.seen|=1U<<idx;report.lens[idx]=len;report.props++;
+   }
    continue;
   }
   if(kind==DISPLAY){
@@ -191,6 +222,7 @@ I timed_check(const B*b,U addr,U pc){
   if(rc==UNTERMINATED)delay=37;
   if(rc==ROOT_NAME)delay=38;
  }
+ else if(rc==52||rc==53)delay=39+(rc-52);
  else if(delay>=SECONDS)return rc;
  U hz;__asm__ volatile("mrs %0,cntfrq_el0":"=r"(hz));
  if(hz<1000||hz>1000000000)return 25;
