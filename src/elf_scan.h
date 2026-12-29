@@ -1,10 +1,16 @@
 /* Bounded ELF metadata inspection. No reads via entry points, virtual addresses
    or physical addresses from ELF. All file offsets are relative to a hit. */
+#ifndef BUILD_ID
 typedef struct {I head,table,prefix,has_prefix;} Ref;
 #include "../build/elf_refs.h"
+#endif
 enum { SPAN=4194304, MAX_HITS=24, MAX_PH=128 };
 _Static_assert(HI-LO==SPAN,"FD window");
-typedef struct {I off,bits,machine,type,num,id,level,matches;char state;} Hit;
+typedef struct {I off,bits,machine,type,num,id,level,matches;char state;
+#ifdef BUILD_ID
+ I note,dyn,needed,soname,pie,note_len;B bid[32];
+#endif
+} Hit;
 
 __attribute__((noinline)) static I load32(I off){
  if(off>SPAN-4||(off&3))return 0;
@@ -17,6 +23,9 @@ static I crcword(I crc,I x){
  return crc;
 }
 static U pair(const I *p,I wide64){return p[0]|(wide64?(U)p[1]<<32:0);}
+#ifdef BUILD_ID
+#include "dynamic.h"
+#else
 static void match_ref(Hit *h,I head,I table,I have_table){
  I prefix=~0U,full=h->off<=SPAN-4096;
  if(have_table&&full)
@@ -32,7 +41,11 @@ static void match_ref(Hit *h,I head,I table,I have_table){
  }
 }
 
+#endif
 static void inspect(Hit *h,I off){
+#ifdef BUILD_ID
+ h->note=h->dyn=h->needed=h->soname=h->pie=h->note_len=0;
+#endif
  I left=SPAN-off,w[16],crc=~0U;
  h->off=off;h->bits=h->machine=h->type=h->num=h->id=h->level=h->matches=0;
  h->state='T';
@@ -66,6 +79,13 @@ static void inspect(Hit *h,I off){
    q[j]=load32(off+(I)ph+k*step+4*j);
    tc=crcword(tc,q[j]);
   }
+#ifdef BUILD_ID
+  if(q[0]==4||q[0]==2){
+   U at=pair(q+(is64?2:1),is64),bytes=pair(q+(is64?8:4),is64);
+   if(q[0]==4)inspect_notes(h,at,bytes,left);
+   else inspect_dyn(h,at,bytes,left,is64);
+  }
+#endif
   if(q[0]!=1)continue;
   loads++;
   U pos=pair(q+(is64?2:1),is64),va=pair(q+(is64?4:2),is64);
@@ -85,11 +105,15 @@ static void smallhex(I col,I row,I x){
  text(col,row,buf,WHITE);
 }
 static void draw_hit(const Hit *h,I row){
+#ifdef BUILD_ID
+ draw_library(h,row);
+#else
  hex(0,row,h->off,WHITE);
  char state[2]={h->state,0};text(9,row,state,TEAL);
  text(12,row,h->bits==64?"64":h->bits==32?"32":"--",WHITE);
  smallhex(16,row,h->machine);smallhex(22,row,h->type);smallhex(28,row,h->num);
  smallhex(34,row,h->level);smallhex(40,row,h->id);smallhex(46,row,h->matches);
+#endif
 }
 
 __attribute__((noinline)) static I scan_fd(void){
@@ -97,6 +121,9 @@ __attribute__((noinline)) static I scan_fd(void){
  if(hz<1000||hz>1000000000)return 25;
  Hit hits[MAX_HITS];
  rect(60,60,1680,2760,BG);
+#ifdef BUILD_ID
+ library_panel();
+#else
  text(0,0,"LIUQIN ELF   READ ONLY   NO FD COPY",TEAL);
  text(0,1,"BASE FFC00000    END 100000000 EXCLUSIVE",WHITE);
  text(0,2,"REF COUNT",MUTED);hex(12,2,sizeof(refs)/sizeof(refs[0]),WHITE);
@@ -108,6 +135,7 @@ __attribute__((noinline)) static I scan_fd(void){
  text(0,40,"REF FIRST ID   COUNT TIES   CRC32 ONLY",MUTED);
  text(0,41,"HEX EXCEPT BIT AND TIMER   MAX 24 ROWS",MUTED);
  text(0,43,"MATCH DOES NOT PROVE ORIGIN OR FREE RAM",WARN);
+#endif
  U t=ticks();I prev=0,changed=0,final=0;
  for(I i=0;i<SECONDS;i++){
   if(i==0||i==6||i==12){
