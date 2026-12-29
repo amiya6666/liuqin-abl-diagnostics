@@ -6,6 +6,10 @@ Early AArch64 EL1 handoff diagnostics for SM8475. **Offline research only.** The
 
 **尚未确认实机能否使用 [0xFFC00000, 0x100000000) 这 4 MiB。** 请勿据此放置固件或清栈。COVERED 只代表设备树报告的 RAM 覆盖了候选范围，不能排除未声明的固件占用。UNKNOWN 表示信息不足，CONFLICT 表示发现冲突。
 
+## ELF 专项检查
+
+[wide-elf 判读与离线复现](docs/elf.md) 对 4 MiB 内的魔数逐项做结构检查，再与本地固件生成的指纹库比较。旧版 wide-fdscan 实机五轮累计命中 55 次 ELF 魔数，未测得页变化。平均每轮 11 次，未记录位置。尚未用 ELF 专项版检查实机，不能将模拟样本当作实机固件清单。候选区继续保留。
+
 ## 可选的 FD 只读采样版
 
 [wide-fdscan 离线实验与读屏说明](docs/fd-scan.md) 使用独立的 `--fd-scan` 构建开关。默认构建仍是 EBUFF 版。上一版 wide-ebuff 实机显示 EBUFF EMPTY、COUNT 0、NO REG DECLARED 和 FD RAM HITS 1，没有列出的 FD 冲突。空节点不提供物理空闲证明。采样版尚未在平板上运行。

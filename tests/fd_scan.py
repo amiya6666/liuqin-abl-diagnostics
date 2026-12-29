@@ -69,8 +69,9 @@ def check_panel(frame, case):
     for row in range(15,21):
         assert number(28,row) == (5 if case == 'patterns' else 0)
 
-def test(case, gate, folder):
-    seed = bytearray(SIZE)
+def test(case, gate, folder, *, initial=None, expected=None):
+    seed = bytearray(SIZE) if initial is None else initial
+    assert len(seed)==SIZE
     if case == 'ff':
         seed[:] = b'\xff'*SIZE
     if case == 'patterns':
@@ -84,7 +85,7 @@ def test(case, gate, folder):
             struct.pack_into('<Q',seed,4096+i*8,0x81000703+4096*i)
     if case == 'exception':
         # Only the temporary simulated copy gets BRK instead of the load.
-        pair = bytes.fromhex('000040f9c0035fd6')
+        pair = bytes.fromhex('000040f9c0035fd6' if initial is None else '000140b9c0035fd6')
         assert gate.count(pair) == 1
         gate = gate.replace(pair,bytes.fromhex('000020d4c0035fd6'))
     (folder/'seed').write_bytes(seed)
@@ -141,12 +142,14 @@ def test(case, gate, folder):
         regs = q('human-monitor-command', **{'command-line':'info registers'})
         status = int(re.search(r'X22=([0-9a-f]+)',regs,re.I)[1],16)
         print(f'{case}: {elapsed:.3f}s X22={status}',flush=True)
-        assert not changes and status == CASES[case]
+        assert not changes and status == (CASES[case] if expected is None else expected)
         assert any(e.get('data',{}).get('reason')=='guest-reset' for e in events)
         assert snap(LO,SIZE)==seed
         frame = snap(0xb8000000,7200*2880)
         if status>=64:
             assert abs(elapsed-24)<1 and any(frame)
+            if initial is not None:
+                return frame
             check_panel(frame, case)
             (ROOT/'build'/f'scan-{case}.bgra').write_bytes(frame)
         else:

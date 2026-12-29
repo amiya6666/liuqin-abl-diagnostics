@@ -29,12 +29,14 @@ def stream(x,target):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('board', type=Path)
-    parser.add_argument('--fd-scan', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--fd-scan', action='store_true')
+    mode.add_argument('--elf-scan', action='store_true')
     args = parser.parse_args()
     board = args.board.read_bytes()
     if hashlib.sha256(board).hexdigest() != '12f6780ab88d91b6f9b5deff95bd1c6bb1a61dbc8538a633d68be96cc14b5d73':
         raise SystemExit('Unrecognized DTB')
-    gate = Path('build/fdscan.bin' if args.fd_scan else 'build/gate.bin').read_bytes()
+    gate = Path('build/elfscan.bin' if args.elf_scan else 'build/fdscan.bin' if args.fd_scan else 'build/gate.bin').read_bytes()
     if len(gate) > 65536 or gate[56:60] != b'ARMd':
         raise SystemExit('Invalid gate')
     raw = bytearray(57027072)
@@ -55,7 +57,7 @@ def main():
     if len(image) != 18382848:
         raise SystemExit('Unexpected image size')
     print('SHA256', hashlib.sha256(image).hexdigest())
-    Path('build/wide-fdscan.img' if args.fd_scan else 'build/wide-ebuff.img').write_bytes(image)
+    Path('build/wide-elf.img' if args.elf_scan else 'build/wide-fdscan.img' if args.fd_scan else 'build/wide-ebuff.img').write_bytes(image)
 
 if __name__ == '__main__':
     main()

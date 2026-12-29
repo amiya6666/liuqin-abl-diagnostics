@@ -64,7 +64,9 @@ static int wait_second(U t,U hz,I i){
  }
  return 1;
 }
-#ifdef FD_SCAN
+#ifdef ELF_SCAN
+#include "elf_scan.h"
+#elif defined(FD_SCAN)
 #include "fd_scan.h"
 #else
 static void drawrow(I line,const Row *r,I color){

@@ -17,3 +17,4 @@
 !/uefi/
 !/uefi/*.py
 !/uefi/*.c
+!/elf_index.py
