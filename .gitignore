@@ -18,3 +18,4 @@
 !/uefi/*.py
 !/uefi/*.c
 !/elf_index.py
+!/buildid_index.py
