@@ -25,6 +25,7 @@ static int push(Report *p,U a,U z,const char *name,int ram,int splash){
  }
  p->table[i].lo=a;p->table[i].hi=a+z;p->table[i].name=name;return 1;
 }
+#ifndef FD_SCAN
 // View indexes only. The validated address table remains in ascending order.
 typedef struct {I pinned[PIN],fixed,pages,body;} View;
 static int pinned(const View *v,I index){
@@ -51,6 +52,7 @@ static void plan(const Report *p,View *v){
  v->body=p->ebuff?30:BODY;
  v->pages=rows?(rows+v->body-1)/v->body:1;
 }
+#endif
 #include "fb_text.h"
 static U ticks(void){U n;__asm__ volatile("isb; mrs %0,cntvct_el0":"=r"(n));return n;}
 // No display access on refusal. Share the same bounded counter loop.
@@ -62,6 +64,9 @@ static int wait_second(U t,U hz,I i){
  }
  return 1;
 }
+#ifdef FD_SCAN
+#include "fd_scan.h"
+#else
 static void drawrow(I line,const Row *r,I color){
  text(0,line,r->name,color);hex(13,line,r->lo,color);hex(33,line,r->hi,color);
 }
@@ -134,3 +139,4 @@ static I show(Report *p,U addr,I len,U pc,I model){
  }
  return result;
 }
+#endif

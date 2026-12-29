@@ -71,7 +71,20 @@ static I check(const B*b,U addr,U pc){
    // A memory node is not necessarily an address-translating bus.
    // These are hints for a hypothetical 2+2 encoding, never permissions.
    if(regHint)return regHint;
+#ifdef FD_SCAN
+   if(model!=2||pc!=0xa8080000ULL||addr!=0xb7dfd000ULL||
+      start!=0xb7ffe000ULL||stop!=0xb7ffe033ULL||report.count!=50||
+      report.children!=1||!report.ebuff||report.props||report.unknown||
+      report.hit!=1||report.conflict)return 60;
+   for(I i=0;i<report.count;i++){
+    const Row *row=&report.table[i];
+    if(row->lo==0xf1400000ULL&&row->hi==HI&&row->name[0]=='R'&&
+       row->name[1]=='A'&&row->name[2]=='M'&&!row->name[3])return scan_fd();
+   }
+   return 60;
+#else
    return show(&report,addr,n,pc,model);
+#endif
   }
   if(op==1){
    if(depth==1&&(!model||model!=compat))return 14;
@@ -97,7 +110,9 @@ static I check(const B*b,U addr,U pc){
    else if(path[depth-1]==MEM||path[depth-1]==MEMDESC){
     if(!*name)return 12;
     kind=MEMDESC;
+#ifndef FD_SCAN
     report.unknown=1;
+#endif
     if(path[depth-1]==MEM&&eq(name,"ebuff")){
      if(report.ebuff)unsafe=1;
      report.ebuff=1;ebDepth=depth+1;
