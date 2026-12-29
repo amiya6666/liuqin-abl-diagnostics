@@ -66,11 +66,13 @@ def generate(root,out):
         raise ValueError('Expected 1..16000 ET_DYN records')
     out.mkdir(exist_ok=True,parents=True)
     with (out/'buildids.h').open('w') as h:
+        print('#define LIBRARY_INDEX_VERSION 2',file=h)
         print('static const Library libraries[]={',file=h)
         for r in records:
             bid=bytes.fromhex(r['bid'])
             octets=','.join(map(str,bid)) or '0'
-            print('{%dU,%dU,%dU,{%s}},'%(r['head'],r['table'],len(bid),octets),file=h)
+            print('{%dU,%dU,%dU,%dU,%dU,{%s}},'%(
+                r['head'],r['table'],r['arch'],r['bits'],len(bid),octets),file=h)
         print('};',file=h)
     (out/'buildids.json').write_text(json.dumps(records,indent=2),encoding='utf8')
     print(dict(counts),'unique IDs',len({r['bid'] for r in records if r['bid']}))

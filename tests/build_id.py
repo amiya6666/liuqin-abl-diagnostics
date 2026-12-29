@@ -30,7 +30,7 @@ def library(wide):
 
 def samples():
     seed = bytearray(SIZE)
-    for i in range(9):
+    for i in range(10):
         b = library(i != 1)
         if i == 2:
             b[79] ^= 1                       # same ID, different table
@@ -46,6 +46,8 @@ def samples():
             struct.pack_into('<Q', b, 384, 1)   # no DT_NULL
         if i == 8:
             b[268] = 0                          # not GNU
+        if i == 9:
+            struct.pack_into('<H', b, 18, 62)  # same bitness, different machine
         seed[i*4096:(i+1)*4096] = b
     return seed
 
@@ -53,16 +55,16 @@ def samples():
 def check(frame):
     from elf_scan import glyph_reader
     glyph,number = glyph_reader(frame)
-    assert [number(12,r,8) for r in (4,5,6)] == [9]*3
-    expected = [('YY',3,2,2), ('YY',3,1,1), ('YY',2,1,3),
+    assert [number(12,r,8) for r in (4,5,6)] == [10]*3
+    expected = [('YY',3,2,2), ('YY',3,1,1), ('YY',2,2,2),
                 ('YY',1,2,2), ('XY',1,2,2), ('TY',0,0,0),
-                ('YT',2,1,3), ('YX',3,2,2), ('-Y',1,2,2)]
+                ('YT',2,2,2), ('YX',3,2,2), ('-Y',1,2,2), ('YY',0,0,0)]
     for r,(flags,level,ref,ties) in enumerate(expected,9):
         actual = (glyph(11,r)+glyph(13,r),number(34,r),number(39,r),number(44,r))
         assert actual == (flags,level,ref,ties), (r,actual)
         if flags[1]=='Y':
             assert glyph(15,r)==glyph(17,r)=='Y' and number(19,r)==1
-    print('PASS: 9 rows, ID bytes, bounds, DT_NULL, SONAME, PIE, DT_NEEDED and ties')
+    print('PASS: 10 rows, ID bytes, bounds, DT_NULL, SONAME, PIE, DT_NEEDED and ties')
 
 
 def main():

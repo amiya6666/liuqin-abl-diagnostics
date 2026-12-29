@@ -1,6 +1,9 @@
 /* All offsets are file-relative hypotheses. Never follow DT pointers. */
-typedef struct { I head,table,len; B id[32]; } Library;
+typedef struct { I head,table; unsigned short arch; B bits,len,id[32]; } Library;
 #include "../build/buildids.h"
+#if LIBRARY_INDEX_VERSION != 2
+#error Regenerate buildids.h with buildid_index.py
+#endif
 enum { ABSENT, OK, PARTIAL, INVALID };
 static void smallhex(I col,I row,I x);
 
@@ -47,6 +50,7 @@ static void match_ref(Hit *h,I head,I table,I have_table){
  if(h->type!=3||!have_table||h->state=='B')return;
  for(I i=0;i<sizeof(libraries)/sizeof(libraries[0]);i++){
   const Library *r=&libraries[i];
+  if(r->arch!=h->machine||r->bits!=h->bits)continue;
   I layout=r->head==head&&r->table==table;
   I exact=h->note==OK&&r->len==h->note_len;
   for(I j=0;exact&&j<r->len;j++)if(r->id[j]!=h->bid[j])exact=0;
