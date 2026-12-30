@@ -1,18 +1,22 @@
 # Xiaomi Pad 6 Pro · liuqin ABL diagnostics
 
-Early AArch64 EL1 handoff diagnostics for SM8475. **Offline research only.** The latest payload has only been tested in simulation. No firmware, device dumps or flash tools are included.
+Early AArch64 EL1 handoff diagnostics for SM8475. The read-only probes have limited device observations. The separate UEFI experiment remains simulation-only. No firmware, device dumps or flash tools are included.
 
 研究 MIUI 14.0.6.0 TMYCNXM 的 Android Bootloader 交接。这个程序检查入口条件和设备树，在条件允许时把内存区间画到已有显存，并按检查结果延时请求重启。它无法启动 Windows，也不包含完整 UEFI。
 
 **尚未确认实机能否使用 [0xFFC00000, 0x100000000) 这 4 MiB。** 请勿据此放置固件或清栈。COVERED 只代表设备树报告的 RAM 覆盖了候选范围，不能排除未声明的固件占用。UNKNOWN 表示信息不足，CONFLICT 表示发现冲突。
 
+## 跨启动页面对照
+
+[两次同版实测](docs/page-map.md) 中，目标区域 1,024 页里有 1,023 页标签不同。单次启动内五轮未测得变化。没有在实机上复制 FD。
+
 ## ELF 专项检查
 
-[wide-elf](docs/elf.md) 实机曾观察到三处通过基本段检查的 AArch64 ET_DYN，旧固件参考库未命中。[wide-buildid 判读与复现](docs/buildid.md) 增加动态段检查和本地 MIUI 共享库 Build ID 比对。新版仅做过离线模拟。旧照片没有 ID，尚不能判断上次 Android 运行是否留下这些页面。候选区继续保留。
+[wide-elf](docs/elf.md) 实机曾观察到三处通过基本段检查的 AArch64 ET_DYN，旧固件参考库未命中。[wide-buildid 判读与复现](docs/buildid.md) 增加动态段检查和本地 MIUI 共享库 Build ID 比对。后续实机没有再次观察到这三个头，无法确认来源。
 
 ## 可选的 FD 只读采样版
 
-[wide-fdscan 离线实验与读屏说明](docs/fd-scan.md) 使用独立的 `--fd-scan` 构建开关。默认构建仍是 EBUFF 版。上一版 wide-ebuff 实机显示 EBUFF EMPTY、COUNT 0、NO REG DECLARED 和 FD RAM HITS 1，没有列出的 FD 冲突。空节点不提供物理空闲证明。采样版尚未在平板上运行。
+[wide-fdscan 离线实验与读屏说明](docs/fd-scan.md) 使用独立的 `--fd-scan` 构建开关。默认构建仍是 EBUFF 版。上一版 wide-ebuff 实机显示 EBUFF EMPTY、COUNT 0、NO REG DECLARED 和 FD RAM HITS 1，没有列出的 FD 冲突。空节点不提供物理空闲证明。
 
 ## 先前的实机观测
 
