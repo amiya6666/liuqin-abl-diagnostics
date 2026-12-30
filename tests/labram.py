@@ -10,11 +10,14 @@ def replace_one(buf,a,b):
     assert buf.count(a)==1 and len(a)==len(b)
     return buf.replace(a,b)
 
-def trial(case,d):
+def trial(case,d,guard=False):
     shim=(lab/'lab.bin').read_bytes()
     fd=(lab/'lab.fd.offline').read_bytes()
     dt=(inputs/'board.dtb').read_bytes()
-    assert len(shim)==4096 and len(fd)==4194304
+    if guard:
+        from labguard import variant
+        shim,fd,dt=variant(case,d)
+    assert len(shim)==(32768 if guard else 4096) and len(fd)==4194304
     mrs=bytes.fromhex('4fe03bd5')
     if case=='prepi':
         # Undefined instruction following VBAR_EL1 synchronization.
@@ -37,6 +40,8 @@ def trial(case,d):
     (d/'fill').write_bytes(bytes([165])*4096)
     cmd='qemu-system-aarch64 -M virt,gic-version=3,virtualization=on -cpu cortex-a76 -m 3072 -nic none -nodefaults -display none -no-reboot -no-shutdown -S -qmp stdio -d int -D irq.log'.split()
     seeds=[('fill','0xa7600000'),('fill','0xf9c00000')]
+    if guard:
+        seeds.append(('fill','0xff7ff000'))
     if case=='snapshot':
         (d/'pattern').write_bytes(bytes([165])*0x100000)
         seeds=[('pattern',hex(i<<20)) for i in [*range(0xa74,0xa80),*range(0xf87,0x1000)]]
@@ -73,6 +78,10 @@ def trial(case,d):
             assert read(0xa7000000,len(stock))==stock
             for a,n in [(0xa7400000,0xc00000),(0xf8700000,0x7900000),(0xb8000000,0x2b00000)]:
                 q('pmemsave',val=a,size=n,filename='audit-'+hex(a))
+            if guard:
+                from labguard import snapshot
+                snapshot(d,fd,sp)
+                return
             (d/'lab.fd.offline').write_bytes(fd)
             subprocess.run([sys.executable,'-B',str(root/'uefi/check_snapshot.py'),str(d),'--labram'],check=True)
             return
@@ -83,9 +92,14 @@ def trial(case,d):
         assert any(e.get('data',{}).get('reason')=='guest-reset' for e in events)
         assert read(0xa7600000,4096)==(d/'fill').read_bytes()
         private=read(0xf9c00000,4096)
-        assert (private!=(d/'fill').read_bytes())==(case in ('normal','clock','prepi'))
-        if case in ('dtb','missing','entry'):
+        assert (private!=(d/'fill').read_bytes())==(case in ('normal','clock','prepi','overflow','dxe')),case
+        if guard:
+            assert read(0xff7ff000,4096)==(d/'fill').read_bytes()
+        if case in ('dtb','missing','entry') or (guard and case not in ('normal','clock','prepi','overflow','dxe')):
             assert not any(read(0xffc00000,len(fd)))
+            if guard:
+                for addr in (0xfa000000,0xff7fe000,0xff800000,0xffbff000):
+                    assert not any(read(addr,4096))
         banner=read(0xb8000000+272*7200,128*7200)
         assert any(banner)==(case=='normal')
         assert (24<=elapsed<31 if case=='normal' else elapsed<3)
@@ -94,6 +108,8 @@ def trial(case,d):
         p.terminate()
         p.wait(5)
     log=(d/'irq.log').read_text(errors='replace')
+    if case in ('overflow','dxe'):
+        assert 'Data Abort' in log and '0xff7ffff0' in log and 'to EL1 PC 0xf9c00200' in log,log[-900:]
     if case in ('entry','prepi'):
         target='0xf9c00200' if case=='prepi' else '0xa8080a00'
         assert 'Undefined Instruction' in log and 'to EL1 PC '+target in log,log[-800:]
