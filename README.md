@@ -12,6 +12,8 @@ Early AArch64 EL1 handoff diagnostics for SM8475. The read-only probes have limi
 
 [ABL 交接与 UEFI 写入审计](docs/ownership.md) 包含模拟快照、页表遍历、两段栈的差异以及尚未验证的内存归属。
 
+[LabRam 离线修订](docs/labram.md) 将早期向量和时间戳迁入专用页，统一实际栈与栈 HOB，停用两段未经验证的高地址 RAM。已通过 QEMU 复核。实机仍只测试过独立诊断。
+
 ## ELF 专项检查
 
 [wide-elf](docs/elf.md) 实机曾观察到三处通过基本段检查的 AArch64 ET_DYN，旧固件参考库未命中。[wide-buildid 判读与复现](docs/buildid.md) 增加动态段检查和本地 MIUI 共享库 Build ID 比对。后续实机没有再次观察到这三个头，无法确认来源。
