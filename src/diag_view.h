@@ -64,7 +64,9 @@ static int wait_second(U t,U hz,I i){
  }
  return 1;
 }
-#ifdef ELF_SCAN
+#ifdef LAB_GUARD
+// Admission only. No scanning or display.
+#elif defined(ELF_SCAN)
 #include "elf_scan.h"
 #elif defined(FD_SCAN)
 #include "fd_scan.h"

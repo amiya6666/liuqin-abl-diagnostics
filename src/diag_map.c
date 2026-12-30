@@ -2,7 +2,11 @@
 typedef unsigned long long U;
 typedef unsigned int I;
 typedef unsigned char B;
+#ifdef LAB_GUARD
+#define LO 0xf9c00000ULL
+#else
 #define LO 0xffc00000ULL
+#endif
 #define HI 0x100000000ULL
 static I word(const B*p){return (I)p[0]<<24|(I)p[1]<<16|(I)p[2]<<8|p[3];}
 static U wide(const B*p){return (U)word(p)<<32|word(p+4);}
@@ -71,7 +75,22 @@ static I check(const B*b,U addr,U pc){
    // A memory node is not necessarily an address-translating bus.
    // These are hints for a hypothetical 2+2 encoding, never permissions.
    if(regHint)return regHint;
-#ifdef FD_SCAN
+#ifdef LAB_GUARD
+   if(model!=2 || pc!=0xa8080000ULL || addr!=0xb7dfd000ULL ||
+      addr+n>0xb7ffe000ULL || start!=0xb7ffe000ULL || stop!=0xb7ffe033ULL ||
+      report.children!=1 || !report.ebuff || report.props || report.unknown ||
+      report.hit!=1 || report.conflict)return 60;
+   I coverage=0;
+   for(I i=0;i<report.count;i++){
+    const Row *row=&report.table[i];
+    if(row->lo<FB && row->hi>0xa8080000ULL){
+     if(eq((const B*)row->name,"RAM")){
+      if(row->lo>pc || row->hi<LIMIT || ++coverage!=1)return 60;
+     }else if(!eq((const B*)row->name,"INITRD"))return 60;
+    }
+   }
+   return coverage==1?0:60;
+#elif defined(FD_SCAN)
    if(model!=2||pc!=0xa8080000ULL||addr!=0xb7dfd000ULL||
       start!=0xb7ffe000ULL||stop!=0xb7ffe033ULL||report.count!=50||
       report.children!=1||!report.ebuff||report.props||report.unknown||
@@ -218,6 +237,17 @@ static I check(const B*b,U addr,U pc){
 
 
 
+#ifdef LAB_GUARD
+I admit(const B*b,U pc){
+ if(check(b,(U)b,pc))return 1;
+ // Only the exact synthetic fixture has known ownership in this lab.
+ extern const B fixture_start[],fixture_end[];
+ U size=(U)fixture_end-(U)fixture_start;
+ if(word(b+4)!=size)return 2;
+ for(U i=0;i<size;i++)if(b[i]!=fixture_start[i])return 3;
+ return 0;
+}
+#else
 // Before the stack is safe and on any vector, assembly goes directly to reset.
 // Only a normal parser return may ask for an additional bounded wait.
 _Static_assert(SECONDS == 24, "timing profile");
@@ -245,3 +275,4 @@ I timed_check(const B*b,U addr,U pc){
  for(I i=0;i<delay;i++)if(!wait_second(start,hz,i))return 26;
  return rc;
 }
+#endif
