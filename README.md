@@ -8,6 +8,8 @@ Early AArch64 EL1 handoff diagnostics for SM8475. The read-only probes have limi
 
 ## 跨启动页面对照
 
+[LabGuard 栈保护与准入实验](docs/labguard.md) 在 QEMU 中验证复制前拒绝冲突，以及 PrePi 和 DXE 栈越界后的复位。该分支只接受合成交接数据。
+
 [两次同版实测](docs/page-map.md) 中，目标区域 1,024 页里有 1,023 页标签不同。单次启动内五轮未测得变化。没有在实机上复制 FD。
 
 [ABL 交接与 UEFI 写入审计](docs/ownership.md) 包含模拟快照、页表遍历、两段栈的差异以及尚未验证的内存归属。
