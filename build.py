@@ -9,6 +9,7 @@ if __name__ == '__main__':
     mode.add_argument('--fd-scan', action='store_true')
     mode.add_argument('--elf-scan', action='store_true')
     mode.add_argument('--build-id', action='store_true')
+    mode.add_argument('--page-map', action='store_true')
     args = parser.parse_args()
     Path('build').mkdir(exist_ok=True)
     cc = ['clang', '--target=aarch64-none-elf', '-nostdlib', '-fuse-ld=lld']
@@ -18,7 +19,9 @@ if __name__ == '__main__':
     -DUEFI_BASE=0xFFC00000 -DUEFI_SIZE=0x400000 -DSECONDS=24
     -Wl,-T,gate.ld,--oformat=binary diag_entry.S diag_map.c -o ../build/gate.bin
     """
-    if args.build_id:
+    if args.page_map:
+        flags = '-DFD_SCAN -DPAGE_MAP ' + flags.replace('build/gate.bin','build/pagemap.bin')
+    elif args.build_id:
         flags = '-DFD_SCAN -DELF_SCAN -DBUILD_ID ' + flags.replace('build/gate.bin','build/buildid.bin')
     elif args.elf_scan:
         flags = '-DFD_SCAN -DELF_SCAN ' + flags.replace('build/gate.bin','build/elfscan.bin')

@@ -47,6 +47,9 @@ static void page_stats(I index,I round,I *previous,Stats *s){
  previous[index]=crc;
 }
 
+#ifdef PAGE_MAP
+#include "page_map.h"
+#else
 static void line(I row,const char *name,I count){
  text(0,row,name,MUTED);hex(28,row,count,WHITE);
 }
@@ -99,3 +102,5 @@ __attribute__((noinline)) static I scan_fd(void){
  }
  return 64+flags;
 }
+
+#endif

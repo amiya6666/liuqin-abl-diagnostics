@@ -33,11 +33,12 @@ def main():
     mode.add_argument('--fd-scan', action='store_true')
     mode.add_argument('--elf-scan', action='store_true')
     mode.add_argument('--build-id', action='store_true')
+    mode.add_argument('--page-map', action='store_true')
     args = parser.parse_args()
     board = args.board.read_bytes()
     if hashlib.sha256(board).hexdigest() != '12f6780ab88d91b6f9b5deff95bd1c6bb1a61dbc8538a633d68be96cc14b5d73':
         raise SystemExit('Unrecognized DTB')
-    stem = 'buildid' if args.build_id else 'elfscan' if args.elf_scan else 'fdscan' if args.fd_scan else 'gate'
+    stem = 'pagemap' if args.page_map else 'buildid' if args.build_id else 'elfscan' if args.elf_scan else 'fdscan' if args.fd_scan else 'gate'
     gate = Path(f'build/{stem}.bin').read_bytes()
     if len(gate) > (786432 if args.build_id else 65536) or gate[56:60] != b'ARMd':
         raise SystemExit('Invalid gate')
@@ -59,7 +60,7 @@ def main():
     if len(image) != 18382848:
         raise SystemExit('Unexpected image size')
     print('SHA256', hashlib.sha256(image).hexdigest())
-    name = {'buildid':'buildid','elfscan':'elf','fdscan':'fdscan','gate':'ebuff'}[stem]
+    name = {'pagemap':'pagemap','buildid':'buildid','elfscan':'elf','fdscan':'fdscan','gate':'ebuff'}[stem]
     Path(f'build/wide-{name}.img').write_bytes(image)
 
 if __name__ == '__main__':

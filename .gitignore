@@ -19,3 +19,4 @@
 !/uefi/*.c
 !/elf_index.py
 !/buildid_index.py
+!/page_compare.py
